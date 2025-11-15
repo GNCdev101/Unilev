@@ -50,7 +50,6 @@ contract LiquidityPool is ERC4626, Ownable {
      */
     function refund(
         uint256 _amountBorrowed,
-        uint256 _interests,
         uint256 _losses
     ) external onlyOwner {
         // Losses are taken by the pool
@@ -58,7 +57,7 @@ contract LiquidityPool is ERC4626, Ownable {
         IERC20(asset()).safeTransferFrom(
             msg.sender,
             address(this),
-            _amountBorrowed + _interests - _losses
+            _amountBorrowed - _losses
         );
     }
 
