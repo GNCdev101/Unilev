@@ -69,6 +69,7 @@ contract Positions is ERC721, Ownable, ReentrancyGuard {
     PriceFeedL1 public immutable PRICE_FEED;
     UniswapV3Helper public immutable UNISWAP_V3_HELPER;
     address public immutable LIQUIDITY_POOL_FACTORY_UNISWAP_V3;
+    address public treasury;
 
     uint256 public posId = 1;
     uint256 public totalNbPos;
@@ -116,6 +117,10 @@ contract Positions is ERC721, Ownable, ReentrancyGuard {
         bytes calldata
     ) external pure returns (bytes4) {
         return this.onERC721Received.selector;
+    }
+
+    function setTreasury(address _treasury) external onlyOwner {
+        treasury = _treasury;
     }
 
     function safeMint(address to) private returns (uint256) {
@@ -204,8 +209,8 @@ contract Positions is ERC721, Ownable, ReentrancyGuard {
 
             uint128 protocolFee = (uint128(totalBorrow * PROTOCOL_FEE)) / 10000;
             _amount -= protocolFee;
-            SafeERC20.forceApprove(IERC20(_isShort ? baseToken : quoteToken), cacheLiquidityPoolToUse, protocolFee);
-            LiquidityPool(cacheLiquidityPoolToUse).refund(0, protocolFee, 0);
+            require(treasury != address(0), "Treasury not set");
+            IERC20(_isShort ? baseToken : quoteToken).safeTransfer(treasury, protocolFee);
 
             if (_isShort) {
                 SafeERC20.forceApprove(IERC20(baseToken), address(UNISWAP_V3_HELPER), totalBorrow);
@@ -487,12 +492,8 @@ contract Positions is ERC721, Ownable, ReentrancyGuard {
                 uint256 loss = remaining < 0 ? uint256(-remaining) : uint256(0);
 
                 uint256 protocolFee = (inAmount * PROTOCOL_FEE) / 10000;
-                SafeERC20.forceApprove(
-                    IERC20(addTokenReceived),
-                    address(liquidityPoolToUse),
-                    protocolFee
-                );
-                liquidityPoolToUse.refund(0, protocolFee, 0);
+                require(treasury != address(0), "Treasury not set");
+                IERC20(addTokenReceived).safeTransfer(treasury, protocolFee);
                 amountTokenReceived -= protocolFee;
 
                 SafeERC20.forceApprove(
@@ -500,7 +501,7 @@ contract Positions is ERC721, Ownable, ReentrancyGuard {
                     address(liquidityPoolToUse),
                     posParms.totalBorrow - loss
                 );
-                liquidityPoolToUse.refund(posParms.totalBorrow, 0, loss);
+                liquidityPoolToUse.refund(posParms.totalBorrow, loss);
 
                 if (loss == 0) {
                     IERC20(addTokenReceived).safeTransfer(trader, amountTokenReceived - inAmount);
